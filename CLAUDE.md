@@ -92,6 +92,8 @@ verify.mjs          →  통과해야 커밋
 - **미국 ETF는 목록 API에 아예 없어서**(AMEX 316건 전부 stock) `universe/resolve.mjs`가 접미사 후보를 순회한다. 거래소 힌트는 순서 조정에만 쓰고 후보를 줄이지 않는다 — SCHD는 NASDAQ인데 심볼이 `SCHD.K`다. 결과는 음성까지 캐시한다
 - 한국 목록에는 ETF와 우선주가 섞여 나온다(`KODEX 200`, `삼성전자우`). `삼성전자우`도 `stockEndType`이 `stock`이라 이름 기반 필터가 필요하다
 - **한 번 발행한 종목은 삭제하지 않는다.** 순위에서 밀리면 `active:false`로만 표시 — 이미 공유된 URL을 죽이지 않기 위함
+- 개명으로 바뀐 예전 슬러그와 이전 별칭은 별칭으로 이어 두고, 비활성 종목이 쓰던 슬러그는 새 종목이 코드 접미사로 비켜 간다
+- 미국 앱 코드는 심볼의 점과 공백을 하이픈으로 바꾼다. 네이버 목록이 2026-10부터 `BRK B`처럼 공백으로 내려줘 `BRK B`가 새 종목으로 잡히고 슬러그가 겹친 적이 있다. `build.mjs`가 코드 형식·슬러그 충돌·정규화 불변성을 검사해 어긋나면 PR을 열지 않는다
 
 ## 규칙
 
@@ -150,7 +152,7 @@ supabase/migrations/
 
 ```
 .github/workflows/data-weekly.yml       토 13:00 KST + 일 재시도(멱등)
-.github/workflows/universe-monthly.yml  매월 1일, PR로만
+.github/workflows/universe-monthly.yml  매월 1일, PR로만 (고정 브랜치 chore/universe를 덮어써 열린 PR은 항상 하나)
 ```
 
 `verify.mjs`가 게이트다 — 성공률 95% 미만, 그리드 결손, 환율 구멍, 슬러그 충돌, **과거 구간 대량 재작성**(2% 초과) 중 하나라도 걸리면 커밋하지 않는다. 정당한 경우는 `ALLOW_HISTORY_REWRITE=1`.

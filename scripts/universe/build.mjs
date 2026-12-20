@@ -19,7 +19,7 @@ import {
 } from "../sources/naver-listing.mjs";
 import { normalizeSymbol } from "../sources/naver-foreign.mjs";
 import { resolveSymbols } from "./resolve.mjs";
-import { assignSlugs, buildAliases, classifyKr } from "./rules.mjs";
+import { assignSlugs, buildAliases, classifyKr, toAppCode, toSlug } from "./rules.mjs";
 import { US_ETF_SEED } from "./seed-us-etf.mjs";
 
 const OUT = new URL("../../data/universe.json", import.meta.url);
@@ -29,9 +29,6 @@ const EXTRA_FILE = new URL("../../data/universe-extra.json", import.meta.url);
 const TARGETS = { krStock: 1200, krEtf: 300, usStock: 550, usEtf: 100 };
 /** 매칭 풀 — S&P 500 하위 종목까지 닿으려면 시총 순위를 넉넉히 받아야 한다 */
 const US_POOL = { NASDAQ: 1200, NYSE: 1200, AMEX: 400 };
-
-/** 미국 심볼 → 파일명·URL에 쓸 앱 코드. 점은 URL에서 확장자로 오인되므로 하이픈으로 */
-const toAppCode = (symbol) => symbol.replace(/\./g, "-");
 
 const buildKr = async () => {
   const [kospi, kosdaq, etfs] = await Promise.all([
@@ -130,6 +127,22 @@ const buildUs = async (aliasMap) => {
   };
 };
 
+/**
+ * @description 코드·슬러그가 URL로 쓸 수 있는지 확인하고 어긋나면 PR을 열지 않고 실패시킨다.
+ * verify.mjs는 주간 산출물만 봐서 여기서 막지 않으면 병합 뒤 주간 갱신이 멈춘다
+ */
+const assertUniverse = (tickers) => {
+  const problems = [];
+  const owner = new Map();
+  for (const t of tickers) {
+    if (!/^[A-Za-z0-9-]+$/.test(t.code)) problems.push(`코드에 쓸 수 없는 문자: "${t.code}"`);
+    if (toSlug(t.slug) !== t.slug) problems.push(`정규화에 불변이 아닌 슬러그: ${t.slug} (${t.code})`);
+    if (owner.has(t.slug)) problems.push(`슬러그 충돌: ${t.slug} (${owner.get(t.slug)}, ${t.code})`);
+    owner.set(t.slug, t.code);
+  }
+  if (problems.length) throw new Error(`유니버스 검사 실패 ${problems.length}건\n  ${problems.slice(0, 20).join("\n  ")}`);
+};
+
 const main = async () => {
   const started = Date.now();
   const prev = await readJsonIfExists(OUT, { tickers: [] });
@@ -153,19 +166,29 @@ const main = async () => {
   }
   if (merged) console.log(`요청 추가 종목 ${merged}개 병합 (data/universe-extra.json)\n`);
 
+  // 이전 유니버스에만 있던 종목은 비활성으로 살려둔다 — 공유된 URL을 죽이지 않기 위함
+  const freshCodes = new Set(fresh.map((e) => e.code));
+  const retired = (prev.tickers ?? []).filter((old) => !freshCodes.has(old.code));
+
   // 슬러그·별칭은 전체 집합 기준으로 한 번에 확정한다 (충돌 해소가 전역이어야 하므로)
-  const slugByCode = assignSlugs(fresh);
-  const aliases = buildAliases(fresh, slugByCode);
+  const slugByCode = assignSlugs(fresh, new Set(retired.map((t) => t.slug)));
 
   const byCode = new Map(fresh.map((e) => [e.code, { ...e, slug: slugByCode.get(e.code), active: true }]));
+  for (const old of retired) byCode.set(old.code, { ...old, active: false });
+  const deactivated = retired.length;
 
-  // 이전 유니버스에만 있던 종목은 비활성으로 살려둔다 — 공유된 URL을 죽이지 않기 위함
-  let deactivated = 0;
-  for (const old of prev.tickers ?? []) {
-    if (byCode.has(old.code)) continue;
-    byCode.set(old.code, { ...old, active: false });
-    deactivated++;
-  }
+  const allSlugs = new Map([...byCode.values()].map((t) => [t.code, t.slug]));
+  const aliases = buildAliases([...byCode.values()], allSlugs);
+
+  // 개명·영문명 변경으로 바뀐 예전 슬러그와 별칭도 이어 둔다. 이미 공유된 URL이다
+  const canonical = new Set(allSlugs.values());
+  const keep = (key, code) => {
+    if (key && !canonical.has(key) && !aliases[key] && byCode.has(code)) aliases[key] = code;
+  };
+  for (const old of prev.tickers ?? []) keep(old.slug, old.code);
+  for (const [key, code] of Object.entries(prev.aliases ?? {})) keep(key, code);
+
+  assertUniverse([...byCode.values()]);
 
   const tickers = [...byCode.values()].sort((a, b) =>
     a.market === b.market ? a.code.localeCompare(b.code) : a.market.localeCompare(b.market)

@@ -51,13 +51,15 @@ jobs:
         if: steps.diff.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v6
         with:
-          branch: chore/universe-${{ github.run_number }}
+          # 브랜치를 고정해 열린 PR을 강제 갱신한다. 실행마다 새 브랜치를 쓰면 병합 전 PR이 매달 쌓인다
+          branch: chore/universe
           base: main
+          delete-branch: true
           labels: universe
           commit-message: "chore: 유니버스 갱신"
           title: "chore: 유니버스 갱신"
           body: |
-            시총 순위 변동을 반영한 유니버스 재생성 결과입니다.
+            시총 순위 변동을 반영한 유니버스 재생성 결과입니다. 열린 PR이 있으면 이번 실행 결과로 덮어씁니다.
 
             ```
             ${{ steps.build.outputs.summary }}
@@ -65,7 +67,7 @@ jobs:
 
             ### 병합 전 확인
             - 비활성 처리된 종목이 예상 범위인지 (경계 종목은 매달 몇 개씩 오간다)
-            - 슬러그가 새로 충돌하지 않았는지 — `verify.mjs`가 정규화 불변성까지 검사한다
+            - 슬러그 충돌·정규화 불변성·코드 형식은 생성 단계에서 검사한다. 걸리면 PR이 열리지 않는다
             - **한 번 발행한 종목은 삭제되지 않는다.** `active:false`로만 표시되어 직링크는 살아 있다
 
             병합하면 다음 주간 워크플로가 새 유니버스로 시세를 수집합니다.

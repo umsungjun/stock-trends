@@ -28,6 +28,14 @@ export const toSlug = (name) =>
     .replace(/[&./()·・,'"+~\-_[\]{}!?:;*#@$%^=|\\<>]/g, "")
     .toLowerCase();
 
+/**
+ * @description 미국 심볼 → 파일명·URL에 쓸 앱 코드.
+ * 점은 URL에서 확장자로 오인되므로 하이픈으로 바꾼다. 네이버 목록이 2026-10 실행부터 `BRK B`처럼 공백으로 내려준다
+ * @param {string} symbol
+ * @returns {string}
+ */
+export const toAppCode = (symbol) => symbol.trim().replace(/[.\s]+/g, "-");
+
 /** 우선주: 삼성전자우, 현대차2우B, LG화학우 */
 const PREFERRED = /\d*우B?$/;
 /** 스팩: 합병 전까지 가격이 고정이라 비교 대상이 아니다 */
@@ -50,10 +58,11 @@ export const classifyKr = (s) => {
 /**
  * @description 슬러그 충돌을 코드 접미사로 해소하고 예약어 충돌은 던진다.
  * @param {Array<{code: string, name: string}>} entries
+ * @param {Set<string>} [taken] - 비활성 종목이 이미 쓰는 슬러그. 공유된 URL이라 새 종목이 비켜 간다
  * @returns {Map<string, string>} code → slug
  * @throws 예약어와 충돌하는데 코드 접미사로도 못 피하는 경우
  */
-export const assignSlugs = (entries) => {
+export const assignSlugs = (entries, taken = new Set()) => {
   const bySlug = new Map();
   for (const e of entries) {
     const base = toSlug(e.name) || e.code.toLowerCase();
@@ -64,7 +73,7 @@ export const assignSlugs = (entries) => {
   const out = new Map();
   for (const [base, group] of bySlug) {
     // 충돌하거나 예약어면 코드를 붙여 유일하게 만든다
-    const needsSuffix = group.length > 1 || RESERVED_SLUGS.has(base);
+    const needsSuffix = group.length > 1 || RESERVED_SLUGS.has(base) || taken.has(base);
     for (const e of group) {
       // 접미사에 하이픈을 쓰면 안 된다 — toSlug가 하이픈을 제거하므로 파싱 시 되찾을 수 없다
       const slug = needsSuffix ? `${base}${toSlug(e.code)}` : base;
