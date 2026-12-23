@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 /**
  * Tailwind v4의 dark: 는 기본이 prefers-color-scheme이다.

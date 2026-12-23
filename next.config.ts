@@ -15,6 +15,20 @@ const nextConfig: NextConfig = {
     "/sitemap/[__metadata_id__]": ["./public/data/**"],
     "/robots.txt": ["./public/data/**"],
   },
+  // generateSitemaps는 /sitemap.xml을 만들지 않아 관례 주소를 여는 크롤러가 404를 받는다
+  rewrites: async () => [
+    { source: "/sitemap.xml", destination: "/sitemap/0.xml" },
+  ],
+  headers: async () => [
+    {
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      ],
+    },
+  ],
 };
 
 export default nextConfig;

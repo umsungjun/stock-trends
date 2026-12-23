@@ -1,10 +1,11 @@
+import JsonLd from "@/components/common/JsonLd";
 import CompareView from "@/components/compare/CompareView";
 import DataFootnote from "@/components/compare/DataFootnote";
 import PopularComparisons from "@/components/compare/PopularComparisons";
 import PageContainer from "@/components/layout/PageContainer";
 import { getMeta, getStarterTickers } from "@/lib/market/registry.server";
 import { getRelatedComparisons } from "@/lib/market/related.server";
-import { SITE_URL } from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export const dynamic = "force-static";
 
@@ -21,6 +22,18 @@ export default async function HomePage() {
 
   return (
     <PageContainer>
+      <JsonLd
+        data={{
+          "@type": "WebApplication",
+          name: SITE_NAME,
+          url: SITE_URL,
+          description: SITE_DESCRIPTION,
+          applicationCategory: "FinanceApplication",
+          operatingSystem: "Web",
+          inLanguage: "ko",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "KRW" },
+        }}
+      />
       <CompareView
         initialTickers={[]}
         initialSeries={[]}

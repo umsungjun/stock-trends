@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 
+import JsonLd from "@/components/common/JsonLd";
 import CompareView from "@/components/compare/CompareView";
 import DataFootnote from "@/components/compare/DataFootnote";
 import PopularComparisons from "@/components/compare/PopularComparisons";
@@ -18,7 +19,7 @@ import {
 } from "@/lib/market/registry.server";
 import { getRelatedComparisons } from "@/lib/market/related.server";
 import { parseSlug } from "@/lib/market/slug";
-import { SITE_URL } from "@/lib/site";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 /**
  * 온디맨드 생성 + 무기한 캐시. revalidate를 두지 않는 것이 의도다 —
@@ -84,12 +85,22 @@ export async function generateMetadata({
       return `${name} ${won(r.final)}원(연 ${pct(r.cagr)})`;
     })
     .join(", ");
+  const description = `${ymd(meta.weeks[range.start])}에 ${won(DEFAULT_AMOUNT)}원을 넣었다면 ${ymd(meta.asOfDate)} 기준 ${detail}. 최대 낙폭과 환율 기여분까지 한 화면에서 비교.`;
 
   return {
     title: names,
-    description: `${ymd(meta.weeks[range.start])}에 ${won(DEFAULT_AMOUNT)}원을 넣었다면 ${ymd(meta.asOfDate)} 기준 ${detail}. 최대 낙폭과 환율 기여분까지 한 화면에서 비교.`,
+    description,
     alternates: { canonical },
-    openGraph: { title: names, url: canonical, type: "website" },
+    // openGraph·twitter는 레이아웃 값과 합쳐지지 않는다. 빠뜨리면 공유 카드에 홈 제목이 뜬다
+    openGraph: {
+      title: names,
+      description,
+      url: canonical,
+      type: "website",
+      siteName: SITE_NAME,
+      locale: "ko_KR",
+    },
+    twitter: { card: "summary_large_image", title: names, description },
     // 일부만 해석된 조합은 색인에서 제외한다 — canonical로 링크 자산을 모은다
     robots: parsed.unresolved.length
       ? { index: false, follow: true }
@@ -125,6 +136,22 @@ export default async function ComparePage({
 
   return (
     <PageContainer>
+      <JsonLd
+        data={{
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { name: SITE_NAME, item: SITE_URL },
+            {
+              name: tickers.map((t) => t.name).join(" vs "),
+              item: `${SITE_URL}/${encodeURIComponent(parsed.canonical)}`,
+            },
+          ].map((entry, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            ...entry,
+          })),
+        }}
+      />
       <CompareView
         initialTickers={tickers}
         initialSeries={series}
