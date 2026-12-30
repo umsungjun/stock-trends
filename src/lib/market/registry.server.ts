@@ -55,7 +55,7 @@ export const getMeta = cache((): Promise<MarketMeta> =>
 );
 
 /** @description 전체 종목 목록. 초성은 여기서 한 번만 계산한다 */
-export const getTickers = cache((): Promise<Ticker[]> =>
+const getTickers = cache((): Promise<Ticker[]> =>
   singleton("tickers", async () => {
     const raw = await readJson<{ tickers: RawTicker[] }>("tickers.json");
     return raw.tickers.map((t) => ({
@@ -115,7 +115,7 @@ export const getSlugResolver = cache((): Promise<SlugResolver> =>
  * @param code - 종목 코드
  * @param market - 시장 (파일 경로가 갈린다)
  */
-export const getSeries = cache(
+const getSeries = cache(
   (code: string, market: "KR" | "US"): Promise<Series | null> =>
     singleton(`series:${market}:${code}`, async () => {
       const raw = await readJson<RawSeries>(
