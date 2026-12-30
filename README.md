@@ -63,7 +63,7 @@ pnpm install
 cp .env.local.example .env.local   # 비교 페이지는 값 없이도 동작합니다
 
 pnpm dev
-pnpm test        # 118건
+pnpm test        # 120건
 pnpm build
 
 pnpm data:all    # 환율 → 시세 → 슬러그 → 검증

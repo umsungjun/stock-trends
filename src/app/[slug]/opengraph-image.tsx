@@ -7,7 +7,6 @@ import { compute } from "@/lib/market/compute";
 import { DEFAULT_AMOUNT, DEFAULT_PERIOD } from "@/lib/market/constants";
 import {
   getMeta,
-  getPopularSlugs,
   getSeriesMany,
   getSlugResolver,
   getTickerMap,
@@ -24,16 +23,10 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const alt = "종목 비교 결과";
 
-/** 사전 생성분은 페이지와 함께 이미지까지 빌드 타임에 구워진다 */
-export async function generateStaticParams() {
-  const slugs = await getPopularSlugs();
-  return slugs.map((slug) => ({ slug }));
-}
+// 첫 요청 때 그려 다음 배포까지 캐시한다. generateStaticParams로 4,658장을 미리 구우면 배포가 12분 늘어난다
+export const dynamic = "force-static";
 
-/**
- * 폰트를 모듈 레벨에 메모한다.
- * 수천 장을 굽는데 이미지마다 파일을 다시 읽으면(혹은 원격에서 받으면) 빌드가 기어간다.
- */
+/** 한 함수 인스턴스가 이미지를 여러 장 그릴 때 폰트 파일을 다시 읽지 않도록 모듈에 남긴다 */
 let fontCache: { regular: Buffer; bold: Buffer } | null = null;
 const loadFonts = async () => {
   if (fontCache) return fontCache;
@@ -66,6 +59,10 @@ export default async function Image({
   const series = await getSeriesMany(
     tickers.map((t) => ({ code: t.code, market: t.market }))
   );
+  // 오류로 끝내야 캐시되지 않는다. 그대로 그리면 종목이 빠진 그림이 다음 배포까지 남는다
+  if (series.length < tickers.length)
+    throw new Error(`시세를 읽지 못한 종목이 있음: ${slug}`);
+
   const { range, rows } = compute(
     series,
     DEFAULT_PERIOD,
@@ -151,6 +148,8 @@ export default async function Image({
     </div>,
     {
       ...size,
+      // ImageResponse 기본값(max-age=0)이면 Vercel이 몇 초 뒤부터 STALE로 보고 요청이 올 때마다 다시 그린다
+      headers: { "Cache-Control": "s-maxage=31536000" },
       fonts: [
         {
           name: "Pretendard",

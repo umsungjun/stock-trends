@@ -10,7 +10,7 @@ npm trends 형식의 주식 비교 도구. 서비스명 **Stock Trends**(화면 
 
 ```bash
 pnpm dev / build / lint          # Next.js
-pnpm test                        # vitest + node --test (118건)
+pnpm test                        # vitest + node --test (120건)
 
 pnpm data:all                    # 환율 → 시세 → 슬러그 → 검증
 pnpm data:fx                     # 환율만 (증분)
@@ -137,7 +137,8 @@ supabase/migrations/
 - **Next 16에서 sitemap의 `id`는 Promise다.** await하지 않으면 빈 사이트맵이 조용히 생성된다
 - **루트 `not-found.tsx`에 `export const metadata`를 두면 렌더가 조용히 실패한다.** 에러도 로그도 없다
 - **satori는 CSS 변수를 못 읽고, 자식이 둘 이상인 div에 명시적 `display`를 요구한다.** 그래서 `compute`가 색을 모르고 `palette`가 cssVar/hex를 따로 준다. satori는 `next/og`에 번들되어 있어 `package.json`에 안 보인다 — 의존성이 없다고 판단하지 말 것
-- **OG 이미지는 두 갈래다.** 종목별 카드는 내용이 조합마다 달라 `/[slug]/opengraph-image`가 런타임에 굽고(폰트 파일을 읽으므로 `runtime = "nodejs"`, `outputFileTracingIncludes`에 `public/fonts/**` 필요), 홈·게시판·개인정보 카드는 내용이 고정이라 `build-brand-assets.mjs`가 PNG로 구워 커밋한다 — 크롤러가 SVG를 못 읽는 경우가 많고 매 배포마다 satori를 돌릴 이유가 없다
+- **OG 이미지는 두 갈래다.** 종목별 카드는 내용이 조합마다 달라 `/[slug]/opengraph-image`가 첫 요청 때 그려 다음 배포까지 캐시하고(폰트 파일을 읽으므로 `runtime = "nodejs"`, `outputFileTracingIncludes`에 `public/fonts/**` 필요), 홈·게시판·개인정보 카드는 내용이 고정이라 `build-brand-assets.mjs`가 PNG로 구워 커밋한다 — 크롤러가 SVG를 못 읽는 경우가 많고 매 배포마다 satori를 돌릴 이유가 없다
+- **종목별 OG 이미지에 `generateStaticParams`를 두지 않는다.** 4,658장을 배포 때 미리 구우면 14분 36초 중 12분을 여기에 쓴다(2026-12-31 실측). `Cache-Control: s-maxage`도 지우면 안 된다. `ImageResponse` 기본값인 `max-age=0`이 남으면 Vercel이 몇 초 뒤부터 낡은 것(`STALE`)으로 보고 요청이 올 때마다 다시 그린다. `tests/integration/og-image.test.ts`가 둘 다 확인한다
 - **`outputFileTracingIncludes`에 없는 라우트에서 `fs`로 public/data를 읽으면 배포 후 온디맨드 생성에서만 500이 난다**
 - React 19는 렌더 중 `Date.now()`·`Math.random()`과 effect 안의 `setState`를 막는다
 

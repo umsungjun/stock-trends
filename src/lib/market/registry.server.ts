@@ -40,7 +40,11 @@ const once = new Map<string, Promise<unknown>>();
 const singleton = <T>(key: string, load: () => Promise<T>): Promise<T> => {
   const hit = once.get(key);
   if (hit) return hit as Promise<T>;
-  const created = load();
+  // 실패한 읽기를 남기면 이 인스턴스가 꺼질 때까지 같은 오류를 돌려준다
+  const created = load().catch((error: unknown) => {
+    once.delete(key);
+    throw error;
+  });
   once.set(key, created);
   return created;
 };
@@ -114,16 +118,12 @@ export const getSlugResolver = cache((): Promise<SlugResolver> =>
 export const getSeries = cache(
   (code: string, market: "KR" | "US"): Promise<Series | null> =>
     singleton(`series:${market}:${code}`, async () => {
-      try {
-        const raw = await readJson<RawSeries>(
-          market === "US" ? "us" : "kr",
-          `${code}.json`
-        );
-        return { code, offset: raw.o, values: raw.v, market };
-      } catch {
-        return null;
-      }
-    })
+      const raw = await readJson<RawSeries>(
+        market === "US" ? "us" : "kr",
+        `${code}.json`
+      );
+      return { code, offset: raw.o, values: raw.v, market };
+    }).catch(() => null)
 );
 
 /** @description 여러 종목을 한 번에. 실패한 것은 결과에서 빠진다 */
