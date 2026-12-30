@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const EMAIL = "umseonjgun@naver.com";
+const EMAIL = "umseongjun@naver.com";
 
 /**
  * @description 전역 푸터 — 데이터 출처와 한계를 명시한다.
@@ -14,8 +14,8 @@ export default function Footer() {
       <div className="mx-auto max-w-[1080px] px-4 py-8 text-[12px] leading-relaxed text-ink-muted">
         <p>
           시세는 <b className="font-semibold text-ink-2">네이버 금융</b>{" "}
-          기준이며 주간 종가로 집계합니다. 가격은 수정주가로 액면분할·증자가
-          소급 보정되어 있지만{" "}
+          기준이며 주간 종가로 집계합니다. 가격은 수정주가로
+          액면분할·증자·분사를 소급 보정했지만{" "}
           <b className="font-semibold text-ink-2">배당은 반영되지 않은</b> 주가
           수익률입니다 — 배당까지 넣으면 실제 성과는 이보다 높습니다.
         </p>

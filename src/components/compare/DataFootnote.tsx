@@ -19,7 +19,7 @@ export default function DataFootnote({ meta }: DataFootnoteProps) {
       {meta.asOfWeek}, 주간 갱신) · 시세 네이버 금융 · 환율{" "}
       {meta.sources.fx === "ecos" ? "한국은행" : "네이버"} 매매기준율
       <br />
-      수정주가 기준으로 액면분할·증자는 보정되어 있으나{" "}
+      수정주가 기준으로 액면분할·증자·분사는 보정했으나{" "}
       <b className="text-ink-2 font-medium">배당은 반영되지 않았습니다.</b> 미국
       종목은 각 시점의 환율로 환산했습니다.
     </p>

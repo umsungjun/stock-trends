@@ -50,6 +50,8 @@ export interface ComputedRow {
   cagr: number;
   /** 최대 낙폭 — 음수 */
   mdd: number;
+  /** 시세가 있는 마지막 주. 구간 끝보다 앞이면 그 뒤는 멈춘 값이다 */
+  until: number;
 }
 
 export interface ComputeResult {
@@ -181,6 +183,7 @@ export const computeRows = (
       fxReturn: isUs ? lastFx / baseFx - 1 : null,
       cagr: years > 0 ? Math.pow(1 + total, 1 / years) - 1 : 0,
       mdd: maxDrawdown(values),
+      until: Math.min(range.end, s.offset + s.values.length - 1),
     });
   }
 

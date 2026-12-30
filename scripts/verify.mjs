@@ -13,12 +13,14 @@ import { execFileSync } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
+import { applyFixes } from "./lib/fixes.mjs";
 import { readJsonIfExists } from "./lib/io.mjs";
 import { isUniformRescale } from "./lib/rescale.mjs";
 import { isoWeekKey, weekRange } from "./lib/week.mjs";
 import { toSlug } from "./universe/rules.mjs";
 
 const OUT = new URL("../public/data/", import.meta.url);
+const FIXES = new URL("../data/price-fixes.json", import.meta.url);
 
 const problems = [];
 const fail = (msg) => problems.push(msg);
@@ -72,6 +74,8 @@ const check = async () => {
     fail(`파일 ${fileCount}개 < tickers ${tickers.length}개 — 목록에 있는데 파일이 없다`);
   }
 
+  const fixes = (await readJsonIfExists(FIXES)) ?? {};
+  const keys = weeks.map((w) => isoWeekKey(w));
   let usWithoutFx = 0;
   for (const t of tickers) {
     const dir = t.m === "US" ? "us" : "kr";
@@ -80,6 +84,11 @@ const check = async () => {
     if (d.o !== t.o) fail(`${t.c}: 오프셋 불일치 (파일 ${d.o}, tickers ${t.o})`);
     if (d.o + d.v.length > weeks.length) fail(`${t.c}: 그리드를 넘침 (${d.o}+${d.v.length} > ${weeks.length})`);
     if (d.v.some((v) => !Number.isFinite(v) || v <= 0)) fail(`${t.c}: 유효하지 않은 종가 포함`);
+    // 이미 보정된 파일에 다시 적용하면 아무것도 바뀌지 않아야 한다
+    if (fixes[t.c]) {
+      const { closes } = applyFixes({ weekKeys: keys.slice(d.o, d.o + d.v.length), closes: d.v, lastTradeDates: [] }, fixes[t.c]);
+      if (closes.length !== d.v.length || closes[0] !== d.v[0]) fail(`${t.c}: data/price-fixes.json 의 보정이 빠진 채 발행됨`);
+    }
     // 미국 종목이 환율보다 먼저 시작하면 그 구간은 원화 환산이 불가능하다
     if (t.m === "US" && d.o < fx.o) usWithoutFx++;
   }

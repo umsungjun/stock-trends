@@ -17,15 +17,20 @@
  * 거래일 합집합을 쓰면 매주 두 칸이 생기고 모든 계열이 계단형으로 망가진다.
  */
 
+import { appendFile } from "node:fs/promises";
+
+import { applyFixes, findJumps, splitFor } from "./lib/fixes.mjs";
 import { pooled } from "./lib/http.mjs";
 import { readJsonIfExists, readNdjson, writeJsonIfChanged } from "./lib/io.mjs";
 import { sig } from "./lib/num.mjs";
 import { isoWeekKey, latestPublishableWeek, weekKeyToFriday, weekRange } from "./lib/week.mjs";
 import * as krSource from "./sources/naver-domestic.mjs";
 import * as usSource from "./sources/naver-foreign.mjs";
+import { fetchSplits } from "./sources/yahoo-splits.mjs";
 
 const UNIVERSE = new URL("../data/universe.json", import.meta.url);
 const FX_CACHE = new URL("../data/cache/fx-daily.ndjson", import.meta.url);
+const FIXES = new URL("../data/price-fixes.json", import.meta.url);
 const OUT = new URL("../public/data/", import.meta.url);
 
 const FROM = "20000101";
@@ -78,6 +83,32 @@ const toGridSeries = (weekKeys, closes, indexOf) => {
   return { o: first, v: values };
 };
 
+/**
+ * 최근에 크게 뛴 종목이 분할인지 확인해 보정 목록에 더한다.
+ * 분할이 아닌데 실제 등락으로 보기도 어려우면 `held` 로 돌려주고, 그 종목은 지난주 파일을 그대로 둔다
+ */
+const settleJumps = async (rows, fixes) => {
+  const held = [];
+  for (const r of rows) {
+    const jumps = findJumps(r.t.market, r).filter(({ week }) => !fixes[r.t.code]?.real?.includes(week));
+    if (!jumps.length) continue;
+    const events = await fetchSplits(r.t.code, r.t.market);
+    for (const jump of jumps) {
+      const split = splitFor(jump, events);
+      if (split) {
+        const fix = (fixes[r.t.code] ??= {});
+        (fix.splits ??= []).push({ week: jump.week, ratio: split.ratio, step: jump.step, why: `${split.date} ${split.label} (야후 분할 이력)` });
+        Object.assign(r, applyFixes(r, { splits: [fix.splits.at(-1)] }));
+        console.log(`분할 보정 추가 — ${r.t.code} ${jump.week} ${split.label}`);
+      } else if (jump.odd) {
+        held.push(`${r.t.code} ${jump.week} 앞 주의 1/${jump.step}`);
+        r.held = true;
+      }
+    }
+  }
+  return held;
+};
+
 const main = async () => {
   const started = Date.now();
   const universe = await readJsonIfExists(UNIVERSE);
@@ -97,33 +128,45 @@ const main = async () => {
     return;
   }
 
-  console.log(`시세 수집 — ${active.length}종목, 상한 ${lastWeek} (진행 중인 주차는 발행하지 않음)\n`);
+  const fixes = (await readJsonIfExists(FIXES)) ?? {};
+  // 검색에서 뺀 종목도 받는다. 공유된 링크가 옛 가격을 기준일 가격처럼 보여 주지 않게 한다
+  const all = universe.tickers;
+  console.log(`시세 수집 — ${all.length}종목(검색 제외 ${all.length - active.length}), 상한 ${lastWeek} (진행 중인 주차는 발행하지 않음)\n`);
 
   // ── 수집 ────────────────────────────────────────────────
   let done = 0;
-  const results = await pooled(active, CONCURRENCY, async (t) => {
+  const results = await pooled(all, CONCURRENCY, async (t) => {
     const source = t.market === "US" ? usSource : krSource;
     try {
       const s = await source.fetchSeries(t.src, { from: FROM });
       // 진행 중인 주차를 잘라낸다 — 이게 없으면 매 실행마다 전 종목이 diff에 뜬다
       const cut = s.weekKeys.findIndex((k) => k > lastWeek);
       const end = cut < 0 ? s.weekKeys.length : cut;
-      if (++done % 200 === 0) console.log(`  ${done}/${active.length} …`);
-      return { t, weekKeys: s.weekKeys.slice(0, end), closes: s.closes.slice(0, end), lastTradeDates: s.lastTradeDates.slice(0, end) };
+      if (++done % 200 === 0) console.log(`  ${done}/${all.length} …`);
+      const cutOff = { weekKeys: s.weekKeys.slice(0, end), closes: s.closes.slice(0, end), lastTradeDates: s.lastTradeDates.slice(0, end) };
+      return { t, ...applyFixes(cutOff, fixes[t.code]) };
     } catch (err) {
       return { t, error: err.message };
     }
   });
 
   const ok = results.filter((r) => !r.error && r.closes.length);
-  const failed = results.filter((r) => r.error || !r.closes?.length);
-  const rate = ok.length / active.length;
+  // 검색에서 뺀 종목은 상장폐지로 끊기는 것이 정상이라 성공률에 넣지 않는다
+  const failed = results.filter((r) => r.t.active !== false && (r.error || !r.closes?.length));
+  const rate = 1 - failed.length / active.length;
 
-  console.log(`\n수집 ${ok.length}/${active.length} (${(rate * 100).toFixed(1)}%)`);
+  console.log(`\n수집 ${ok.length}/${all.length} (검색 대상 ${(rate * 100).toFixed(1)}%)`);
   if (failed.length) {
     console.log(`실패 ${failed.length}개: ${failed.slice(0, 8).map((f) => `${f.t.code}(${f.error ?? "0건"})`).join(", ")}${failed.length > 8 ? " …" : ""}`);
   }
   if (rate < 0.95) throw new Error(`성공률 ${(rate * 100).toFixed(1)}% — 반쪽 데이터는 발행하지 않습니다`);
+
+  const held = await settleJumps(ok, fixes);
+  await writeJsonIfChanged(FIXES, fixes, { pretty: true });
+  if (held.length) {
+    console.log(`가격 확인 필요 ${held.length}개 — 지난주 파일을 그대로 둔다: ${held.join(", ")}`);
+    if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `held=${held.join(", ")}\n`);
+  }
 
   // ── 그리드 ──────────────────────────────────────────────
   let minKey = null;
@@ -147,28 +190,23 @@ const main = async () => {
   // ── 종목 파일 ───────────────────────────────────────────
   const tickers = [];
   let written = 0;
-  for (const r of ok) {
-    const series = toGridSeries(r.weekKeys, r.closes, indexOf);
+  for (const r of results) {
+    const { t } = r;
+    const file = new URL(`${t.market === "US" ? "us" : "kr"}/${t.code}.json`, OUT);
+    const fresh = r.closes?.length && !r.held ? toGridSeries(r.weekKeys, r.closes, indexOf) : null;
+    // 비활성 종목은 받지 못해도 목록에 남긴다 — 이미 공유된 URL은 살아 있어야 한다
+    const series = fresh ?? (r.held || t.active === false ? await readJsonIfExists(file) : null);
     if (!series) continue;
-    const dir = r.t.market === "US" ? "us" : "kr";
-    const payload = { c: r.t.code, o: series.o, v: series.v };
-    if (r.t.market === "US") payload.cur = "USD";
-    if (await writeJsonIfChanged(new URL(`${dir}/${r.t.code}.json`, OUT), payload)) written++;
+    if (fresh) {
+      const payload = { c: t.code, o: series.o, v: series.v };
+      if (t.market === "US") payload.cur = "USD";
+      if (await writeJsonIfChanged(file, payload)) written++;
+    }
 
-    const entry = { c: r.t.code, n: r.t.name, s: r.t.slug, k: r.t.kind, m: r.t.market, o: series.o };
-    if (r.t.nameEng) entry.e = r.t.nameEng;
-    if (r.t.sector) entry.g = r.t.sector;
-    tickers.push(entry);
-  }
-
-  // 비활성 종목도 목록에 남긴다 — 검색에서는 숨기지만 이미 공유된 URL은 살아 있어야 한다.
-  // 시세는 다시 수집하지 않고 기존 파일의 오프셋을 그대로 읽는다
-  for (const t of universe.tickers.filter((x) => x.active === false)) {
-    const dir = t.market === "US" ? "us" : "kr";
-    const prev = await readJsonIfExists(new URL(`${dir}/${t.code}.json`, OUT));
-    if (!prev) continue;
-    const entry = { c: t.code, n: t.name, s: t.slug, k: t.kind, m: t.market, o: prev.o, a: 0 };
+    const entry = { c: t.code, n: t.name, s: t.slug, k: t.kind, m: t.market, o: series.o };
+    if (t.active === false) entry.a = 0;
     if (t.nameEng) entry.e = t.nameEng;
+    if (t.sector && t.active !== false) entry.g = t.sector;
     tickers.push(entry);
   }
 

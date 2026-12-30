@@ -21,6 +21,7 @@ const row = (code: string, values: number[]): ComputedRow => ({
   fxReturn: null,
   cagr: 0,
   mdd: 0,
+  until: values.length - 1,
 });
 
 const AMOUNT = 100_000_000;

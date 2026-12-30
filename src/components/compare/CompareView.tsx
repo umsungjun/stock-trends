@@ -167,7 +167,7 @@ export default function CompareView({
         onAmountChange={setChosenAmount}
       />
 
-      <RangeNotice range={range} names={names} weeks={weeks} />
+      <RangeNotice range={range} rows={rows} names={names} weeks={weeks} />
 
       <div className="border-hairline bg-surface border p-3">
         <ValueChart

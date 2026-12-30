@@ -213,6 +213,17 @@ describe("compute — 통합", () => {
     expect(rows.map((r) => r.code)).toEqual(["A"]);
   });
 
+  it("시세가 끊긴 종목은 끊긴 주를 알려준다", () => {
+    // 화면이 멈춘 값을 기준일 가격처럼 보이게 두지 않으려면 이 값이 있어야 한다
+    const s = [
+      grow("A", "KR", 0, 100, 200),
+      grow("STOPPED", "KR", 0, 100, 50, 590),
+    ];
+    const { rows, range } = compute(s, "1y", AMOUNT, N, flatFx(1200));
+    expect(rows.map((r) => r.until)).toEqual([range.end, 589]);
+    expect(rows[1].values.at(-1)).toBeCloseTo(rows[1].values.at(-11)!, 6);
+  });
+
   it("모든 계열의 시작 평가액이 원금과 같다", () => {
     const s = [grow("A", "KR", 0, 100, 200), grow("U", "US", 0, 10, 40)];
     const { rows } = compute(s, "5y", AMOUNT, N, flatFx(1300));
